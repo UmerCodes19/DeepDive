@@ -1,39 +1,59 @@
-# DeepDive — Grounded Research Synthesis
+<div align="center">
+  <h1>🔬 DeepDive — Grounded Research Synthesis</h1>
 
-**An AI-powered research assistant that combines academic literature and real-time web search to stream cited, cross-checked reports.**
+  **An AI-powered research assistant that combines academic literature and real-time web search to stream cited, cross-checked reports.**
 
-FastAPI &middot; Next.js 16 &middot; SSE Streaming &middot; Python &middot; TypeScript
+  ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-1E3A5F?style=for-the-badge&logo=fastapi&logoColor=white)
+  ![Next.js](https://img.shields.io/badge/Next.js-16-0F172A?style=for-the-badge&logo=nextdotjs&logoColor=white)
+  ![SSE](https://img.shields.io/badge/Streaming-SSE-B45309?style=for-the-badge)
+  ![Ollama](https://img.shields.io/badge/Ollama-Local_LLM-334155?style=for-the-badge&logo=ollama&logoColor=white)
+
+  <p>
+    <a href="#-what-is-deepdive">Overview</a> &bull;
+    <a href="#-core-pillars--features">Features</a> &bull;
+    <a href="#%EF%B8%8F-architecture--tech-stack">Architecture</a> &bull;
+    <a href="#-getting-started">Getting Started</a> &bull;
+    <a href="#-testing">Testing</a>
+  </p>
+</div>
 
 ---
 
-## Overview
+## 📖 What is DeepDive?
 
-Single-source search rarely gives a complete picture: academic repositories hold peer-reviewed depth that web engines miss, while general web search surfaces recent policy, market, and regulatory updates that haven't reached published papers yet.
+Single-source search rarely gives a complete picture: academic papers hold peer-reviewed rigor that general search engines miss, while web search surfaces recent policy, market, and regulatory updates that haven't reached published journals yet.
 
-DeepDive queries both pools in parallel, extracts claims, checks for cross-source gaps, strips unverified citations, and streams the final report in real time over Server-Sent Events (SSE).
+**DeepDive** queries both pools in parallel, extracts claims, checks for cross-source gaps, strips unverified citations, and streams a cited report in real time over Server-Sent Events (SSE).
 
 ---
 
-## Key Features
+## ✨ Core Pillars & Features
 
-- **Dual-Pool Search**: Queries academic literature (**Semantic Scholar** and **arXiv**) alongside general web search (**Tavily** and **Serper**).
-- **Iterative Gap-Checking & Citation Safety**: Plans sub-questions, dynamically queues follow-up searches within a hard cap, and runs `sanitize_citations` so only sources that were actually fetched and read can be cited.
-- **Real-Time SSE Streaming**: Streams planning, search progress, source summaries, and report chunks to the UI as they happen.
-- **Web Compliance & Rate Limiting**: Enforces asynchronous `robots.txt` checks (`RobotsChecker`) and a per-domain token-bucket rate limiter (`DomainRateLimiter`, minimum 1.0s spacing per domain).
-- **Offline Demo Mode**: Ships with `DEMO_MODE=true` enabled by default in `.env.example` for testing the UI and export flow without external API keys.
-- **Flexible LLM Support**: Works with **Google Gemini**, **OpenAI**, or local models via **Ollama** (with automatic retry-with-reprompt fallback for structured outputs).
+### 1. Dual-Pool Search (Academic + Web)
+- **Academic Literature:** Queries **Semantic Scholar** and **arXiv** for peer-reviewed papers, authors, and venues.
+- **General Web Search:** Queries **Tavily** and **Serper** for real-time developments, announcements, and policy updates.
 
-### Depth Levels & Search Budgets
+### 2. Configurable Depth Budgets
+DeepDive enforces a server-side search budget per research request (hard cap: 15):
 
 | Depth Level | Max Searches | Tradeoff |
 | :--- | :--- | :--- |
 | **Quick** | **3** | Fast overview with minimal LLM calls and low token usage |
 | **Standard** | **8** | Default balanced mode with cross-source analysis and conflict checks |
-| **Deep** | **15** | Exhaustive gap-chasing and fact extraction (hard backend cap: 15) |
+| **Deep** | **15** | Exhaustive gap-chasing and fact extraction |
+
+### 3. Citation Safety & Web Compliance
+- **Citation Sanitization:** `sanitize_citations` strips references to any source that was not actually fetched and read.
+- **`robots.txt` Compliance:** `RobotsChecker` checks every retrieved URL asynchronously and skips disallowed paths.
+- **Per-Domain Rate Limiter:** `DomainRateLimiter` enforces a minimum `1.0s` token-bucket interval per domain.
+
+### 4. Flexible LLM & Offline Demo Mode
+- **Cloud or Local:** Works with **Google Gemini**, **OpenAI**, or local models via **Ollama** (with automatic retry-with-reprompt fallback for structured outputs).
+- **Offline Demo Mode:** `DEMO_MODE=true` is enabled by default in `.env.example` so you can test the full UI and export flow without API keys.
 
 ---
 
-## Architecture
+## 🏗️ Architecture & Tech Stack
 
 ```mermaid
 flowchart LR
@@ -59,8 +79,13 @@ flowchart LR
     Engine --> LLM
 ```
 
-### Project Structure
+### Tech Stack
+- **Backend:** Python, FastAPI, Uvicorn, `sse-starlette`, Pydantic, `httpx`
+- **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS v4
+- **AI & Search:** `google-genai`, `openai`, Ollama, Semantic Scholar, arXiv, Tavily, Serper
+- **Parsing & Testing:** `pypdf`, `pdfplumber`, `beautifulsoup4`, `lxml`, `pytest`, `pytest-asyncio`
 
+### Project Structure
 ```text
 DeepDive/
 ├── backend/
@@ -76,30 +101,17 @@ DeepDive/
 │   ├── tests/test_research.py         # Pytest unit tests
 │   └── requirements.txt
 ├── frontend/
-│   ├── src/
-│   │   ├── app/                       # Next.js App Router pages and styles
-│   │   └── components/                # LandingPage, ThinkingTimeline, ReportView, SourceLibrary
+│   ├── src/app/                       # Next.js App Router pages and styles
+│   ├── src/components/                # LandingPage, ThinkingTimeline, ReportView, SourceLibrary
 │   └── package.json
-└── .env.example                       # Reference environment variables
+└── .env.example
 ```
 
 ---
 
-## Tech Stack
-
-| Layer | Technologies |
-| :--- | :--- |
-| **Backend** | Python, FastAPI, Uvicorn, `sse-starlette`, Pydantic, `httpx` |
-| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS v4 |
-| **AI & Search** | `google-genai`, `openai`, Ollama, Semantic Scholar, arXiv, Tavily, Serper |
-| **Parsing & Testing** | `pypdf`, `pdfplumber`, `beautifulsoup4`, `lxml`, `pytest`, `pytest-asyncio` |
-
----
-
-## Getting Started
+## 🚀 Getting Started
 
 ### 1. Backend (FastAPI)
-
 ```bash
 cd backend
 python -m venv .venv
@@ -110,57 +122,30 @@ python -m venv .venv
 # source .venv/bin/activate
 
 pip install -r requirements.txt
-```
-
-Configure environment variables using `.env.example` at the repository root as your reference:
-- `DEMO_MODE=true` is enabled by default for offline UI testing.
-- When `DEMO_MODE=false`, provide `GEMINI_API_KEY` (or `OPENAI_API_KEY`) and at least one search key (`TAVILY_API_KEY` or `SERPER_API_KEY`).
-
-Start the API server (runs at `http://localhost:8000`):
-
-```bash
 python -m app.main
 ```
+Runs at `http://localhost:8000`. Configure environment variables using [.env.example](.env.example) (`DEMO_MODE=true` works out of the box; set `GEMINI_API_KEY` or `OPENAI_API_KEY` plus `TAVILY_API_KEY` or `SERPER_API_KEY` for live search).
 
 ### 2. Frontend (Next.js)
-
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
+Open `http://localhost:3000`.
 
-Open `http://localhost:3000` in your browser.
-
-### 3. Running with Local Models (Ollama)
-
-1. Start Ollama and pull a model (Llama 3.1 recommended):
-   ```bash
-   ollama serve
-   ollama pull llama3.1
-   ```
-2. Set in `backend/.env`:
-   ```env
-   LLM_PROVIDER=ollama
-   OLLAMA_BASE_URL=http://localhost:11434
-   OLLAMA_MODEL=llama3.1
-   ```
+### 3. Local Models (Ollama)
+```bash
+ollama serve
+ollama pull llama3.1
+```
+Set `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://localhost:11434`, and `OLLAMA_MODEL=llama3.1` in `backend/.env`.
 
 ---
 
-## API Endpoints
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/research/stream` | Starts a research run and streams SSE events (`plan`, `search_start`, `citation_registered`, `source_summary`, `report_chunk`) |
-| `GET` | `/api/research/{run_id}/export` | Exports a completed research run |
-
----
-
-## Testing
-
-Run the backend test suite from `backend/`:
+## 🧪 Testing
 
 ```bash
+cd backend
 pytest
 ```
