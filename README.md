@@ -1,100 +1,166 @@
 # DeepDive — Grounded Research Synthesis
 
-DeepDive is an AI-powered editorial research assistant designed to search general web sources and academic literature, extraction of claims, cross-source conflict detection, and stream-synthesis of a final, cited report in real-time.
+**An AI-powered research assistant that combines academic literature and real-time web search to stream cited, cross-checked reports.**
+
+FastAPI &middot; Next.js 16 &middot; SSE Streaming &middot; Python &middot; TypeScript
 
 ---
 
-## Why Both General Web and Academic Paper Searches are Needed
+## Overview
 
-1. **Academic Literature (Semantic Scholar & arXiv)**: Academic papers contain peer-reviewed, empirically rigorous, long-form research. General search engines rarely surface original PDFs from research repositories. Without academic search, the model would rely on opinion pieces, press releases, or marketing articles about scientific breakthroughs, missing technical details, authors, and venues.
-2. **General Web Search (Tavily & Serper)**: Academic papers can lag by months or years due to peer-review pipelines. General web search provides real-time information, market updates, policy implementations, corporate announcements, and regulatory updates (e.g., current grid status, fresh energy targets) not yet captured in published papers.
+Single-source search rarely gives a complete picture: academic repositories hold peer-reviewed depth that web engines miss, while general web search surfaces recent policy, market, and regulatory updates that haven't reached published papers yet.
 
-By combining both, DeepDive bridges the gap between deep empirical rigor and real-time accuracy.
+DeepDive queries both pools in parallel, extracts claims, checks for cross-source gaps, strips unverified citations, and streams the final report in real time over Server-Sent Events (SSE).
 
 ---
 
-## Depth Levels & Search Cap Tradeoffs
+## Key Features
 
-DeepDive enforces a server-side search budget cap based on the selected depth. Every search queries both the Web search client and the Academic client:
+- **Dual-Pool Search**: Queries academic literature (**Semantic Scholar** and **arXiv**) alongside general web search (**Tavily** and **Serper**).
+- **Iterative Gap-Checking & Citation Safety**: Plans sub-questions, dynamically queues follow-up searches within a hard cap, and runs `sanitize_citations` so only sources that were actually fetched and read can be cited.
+- **Real-Time SSE Streaming**: Streams planning, search progress, source summaries, and report chunks to the UI as they happen.
+- **Web Compliance & Rate Limiting**: Enforces asynchronous `robots.txt` checks (`RobotsChecker`) and a per-domain token-bucket rate limiter (`DomainRateLimiter`, minimum 1.0s spacing per domain).
+- **Offline Demo Mode**: Ships with `DEMO_MODE=true` enabled by default in `.env.example` for testing the UI and export flow without external API keys.
+- **Flexible LLM Support**: Works with **Google Gemini**, **OpenAI**, or local models via **Ollama** (with automatic retry-with-reprompt fallback for structured outputs).
 
-| Depth Level | Max Searches (Budget) | Description & Cost Tradeoffs |
+### Depth Levels & Search Budgets
+
+| Depth Level | Max Searches | Tradeoff |
 | :--- | :--- | :--- |
-| **Quick** | **3 searches** | Designed for swift overviews. Uses minimal LLM calls, low token count, and quick execution. Ideal for fast lookups. |
-| **Standard** | **8 searches** | The default balanced option. Provides thorough research coverage, performs detailed cross-source analysis, and runs conflict checks. |
-| **Deep** | **15 searches** | Deep, unhurried research. Allows the model to chase multiple search gaps and perform exhaustive fact extraction. Increases LLM token usage and search API calls. |
-
-*Note: There is a hard backend cap of 15 queries per research request to prevent excessive API costs.*
+| **Quick** | **3** | Fast overview with minimal LLM calls and low token usage |
+| **Standard** | **8** | Default balanced mode with cross-source analysis and conflict checks |
+| **Deep** | **15** | Exhaustive gap-chasing and fact extraction (hard backend cap: 15) |
 
 ---
 
-## Rate-Limiting & Robots.txt Compliance
+## Architecture
 
-DeepDive is built with a production-grade safety architecture to respect host web servers:
-1. **Robots.txt Parser**: Every website and document URL retrieved by search results passes through an asynchronous robots.txt check. If the path is disallowed by the website owner, DeepDive skips scraping the page.
-2. **Per-Domain Rate Limiter**: DeepDive runs a domain-based rate limiter (token bucket). It spaces requests out by a minimum of 1.0 second per domain to prevent triggering rate limits or spamming websites.
+```mermaid
+flowchart LR
+    subgraph Frontend["Frontend (Next.js 16 + React 19)"]
+        UI["LandingPage & ThinkingTimeline"]
+        Report["ReportView & SourceLibrary"]
+    end
+
+    subgraph Backend["Backend (FastAPI + SSE)"]
+        API["POST /api/research/stream & GET /export"]
+        Engine["research_engine (plan -> search -> extract -> synthesize)"]
+        Search["search_service (arXiv, Semantic Scholar, Tavily, Serper)"]
+        Docs["document_service (RobotsChecker, RateLimiter, pypdf)"]
+        LLM["llm_service (Gemini, OpenAI, Ollama)"]
+    end
+
+    UI -->|"ResearchRequest"| API
+    API -->|"SSE Events"| UI
+    API -->|"Export"| Report
+    API --> Engine
+    Engine --> Search
+    Engine --> Docs
+    Engine --> LLM
+```
+
+### Project Structure
+
+```text
+DeepDive/
+├── backend/
+│   ├── app/
+│   │   ├── config.py                  # Pydantic settings and depth budgets
+│   │   ├── main.py                    # FastAPI app, SSE stream, and export endpoints
+│   │   ├── schemas/research.py        # Request/response schemas
+│   │   └── services/
+│   │       ├── research_engine.py     # Core research loop and sanitize_citations
+│   │       ├── search_service.py      # Academic & web search clients
+│   │       ├── document_service.py    # robots.txt checker, rate limiter, PDF parsing
+│   │       └── llm_service.py         # Gemini, OpenAI, and Ollama adapters
+│   ├── tests/test_research.py         # Pytest unit tests
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── app/                       # Next.js App Router pages and styles
+│   │   └── components/                # LandingPage, ThinkingTimeline, ReportView, SourceLibrary
+│   └── package.json
+└── .env.example                       # Reference environment variables
+```
 
 ---
 
-## Setup & Running the Application
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Backend** | Python, FastAPI, Uvicorn, `sse-starlette`, Pydantic, `httpx` |
+| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS v4 |
+| **AI & Search** | `google-genai`, `openai`, Ollama, Semantic Scholar, arXiv, Tavily, Serper |
+| **Parsing & Testing** | `pypdf`, `pdfplumber`, `beautifulsoup4`, `lxml`, `pytest`, `pytest-asyncio` |
+
+---
+
+## Getting Started
 
 ### 1. Backend (FastAPI)
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-2. Create and activate a virtual environment:
-   ```bash
-   python -m venv .venv
-   # Windows:
-   .venv\Scripts\activate
-   ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Configure `.env` (refer to `.env.example` at root). By default, `DEMO_MODE=true` is enabled to allow offline testing with mockups. If you disable demo mode, ensure you provide `GEMINI_API_KEY` (or `OPENAI_API_KEY`) and `TAVILY_API_KEY` (or `SERPER_API_KEY`).
-5. Run the FastAPI development server:
-   ```bash
-   python -m app.main
-   ```
-   *The server runs at http://localhost:8000.*
+
+```bash
+cd backend
+python -m venv .venv
+
+# Windows:
+.venv\Scripts\activate
+# macOS / Linux:
+# source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+Configure environment variables using `.env.example` at the repository root as your reference:
+- `DEMO_MODE=true` is enabled by default for offline UI testing.
+- When `DEMO_MODE=false`, provide `GEMINI_API_KEY` (or `OPENAI_API_KEY`) and at least one search key (`TAVILY_API_KEY` or `SERPER_API_KEY`).
+
+Start the API server (runs at `http://localhost:8000`):
+
+```bash
+python -m app.main
+```
 
 ### 2. Frontend (Next.js)
-1. Navigate to the frontend directory:
-   ```bash
-   cd ../frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the Next.js local dev server:
-   ```bash
-   npm run dev
-   ```
-   *The browser app opens at http://localhost:3000.*
 
----
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## Running with Local Models (Ollama)
+Open `http://localhost:3000` in your browser.
 
-DeepDive supports local LLM reasoning via Ollama. 
+### 3. Running with Local Models (Ollama)
 
-### Setup Instructions
-1. Install and start Ollama on your system:
+1. Start Ollama and pull a model (Llama 3.1 recommended):
    ```bash
    ollama serve
-   ```
-2. Pull your target model (Llama 3.1 is recommended by default):
-   ```bash
    ollama pull llama3.1
    ```
-3. Update your `.env` configuration file in `/backend/.env`:
+2. Set in `backend/.env`:
    ```env
    LLM_PROVIDER=ollama
    OLLAMA_BASE_URL=http://localhost:11434
    OLLAMA_MODEL=llama3.1
    ```
-4. Note that structured output calls (`plan`, `check_gap`, etc.) utilize an automatic **retry-with-reprompt fallback** in DeepDive to improve structured schema reliability when using local models.
-5. Execution speed and report quality will vary heavily depending on your local machine's GPU/hardware specs.
 
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/research/stream` | Starts a research run and streams SSE events (`plan`, `search_start`, `citation_registered`, `source_summary`, `report_chunk`) |
+| `GET` | `/api/research/{run_id}/export` | Exports a completed research run |
+
+---
+
+## Testing
+
+Run the backend test suite from `backend/`:
+
+```bash
+pytest
+```
