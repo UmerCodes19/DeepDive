@@ -21,6 +21,10 @@
 
 ## Why Dual-Pool Search?
 
+<div align="center">
+  <img src="docs/assets/deepdive-preview.png" alt="DeepDive Preview" width="800" />
+</div>
+
 1. **Academic Literature (Semantic Scholar & arXiv):** Surfaces peer-reviewed studies, empirical details, authors, and venues that general web engines miss.
 2. **Real-Time Web Search (Tavily & Serper):** Captures policy shifts, market updates, and recent developments that haven't cleared peer-review pipelines yet.
 
